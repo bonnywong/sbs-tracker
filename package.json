@@ -1,0 +1,27 @@
+{
+  "name": "sbs-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/gen-icons.mjs",
+    "images": "vite-node scripts/fetch-images.ts",
+    "deploy": "npm run test && npm run build && gh-pages -d dist -t --nojekyll"
+  },
+  "dependencies": {
+    "idb-keyval": "^6.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "gh-pages": "^6.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^6.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^3.2.7"
+  }
+}
