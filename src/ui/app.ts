@@ -11,6 +11,7 @@ import { presetPlan, plannedVolume, suggestAlts, targetsOf } from '../core/prese
 import { persist, keepBackup, readBackup } from '../store';
 import { startRest, adjustRest, stopRest, fmtSec, enableNotifications, notifyState } from '../timer';
 import { drawLine, type ChartCfg, type Series } from './chart';
+import { setFullWords } from './words';
 import INSTR_JSON from '../data/instr.json';
 import DEMOS_JSON from '../data/demos.json';
 
@@ -36,11 +37,13 @@ export function start(state: State) {
 
 /* ===================== RENDER ===================== */
 function render() {
+  const ab = $('abbr'); ab.textContent = S.settings.full ? 'Full words: on' : 'Full words: off'; ab.classList.toggle('on', !!S.settings.full); ab.setAttribute('aria-pressed', String(!!S.settings.full));
   $('progSeg').innerHTML = [['sbs', 'SBS Hypertrophy · 21 wk'], ['nov', 'SBS Novice Hypertrophy']].map(([k, l]) => `<button data-act="prog" data-v="${k}" class="${S.prog === k ? 'on' : ''}">${l}</button>`).join('');
   $('tabs').innerHTML = TABS.map(([k, l]) => `<button data-act="tab" data-v="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('');
   const views: Record<string, () => string> = { today: viewToday, week: viewWeek, volume: viewVolume, progress: viewProgress, body: viewBody, setup: viewSetup, how: viewHow };
   $('main').innerHTML = (views[S.tab] || viewToday)();
   if (S.tab === 'progress') drawProgress(); if (S.tab === 'body') drawBody();
+  setFullWords(!!S.settings.full);
 }
 const hasDemo = (demo?: string | null): demo is string => !!demo && DEMOS.has(demo);
 function demoBtn(key: string, demo?: string | null) { return hasDemo(demo) ? `<button class="btn sm ${openDemo === key ? 'on' : ''}" data-act="demo" data-v="${key}">${openDemo === key ? 'Hide demo' : '▶ Demo'}</button>` : ''; }
@@ -410,8 +413,9 @@ function viewSetup() {
   return h;
 }
 
+const GLOSSARY = `<div class="card"><h2>Words used<small>switch with “Full words” at the top</small></h2><table>${[['TM', 'Training max', 'the number your weights are calculated from; about 90% of what you could lift once'], ['e1RM', 'Estimated one-rep max', 'what you could probably lift once, worked out from a set of several reps'], ['RPE', 'Effort rating, 1–10', '10 = nothing left; 8 = two more reps were possible'], ['RIR', 'Reps in reserve', 'how many more reps you could have done'], ['aux', 'Auxiliary lift', 'the second-tier lifts that support the four main lifts'], ['DB', 'Dumbbell', ''], ['Deload', 'Easy week', 'lighter weights so you recover; weeks 7, 14 and 21']].map(([a, b, c]) => `<tr><td><span data-raw>${a}</span></td><td><b>${b}</b>${c ? `<div class="hint">${c}</div>` : ''}</td></tr>`).join('')}</table></div>`;
 function viewHow() {
-  if (S.prog === 'nov') return viewHowNov();
+  if (S.prog === 'nov') return GLOSSARY + viewHowNov();
   const id = 'squat', tm = L.tmChain(S, id, 0); let ex = '';
   if (tm) {
     const t0 = tm[0], tg = MAIN.tgt[0], got = tg + 2, nt = t0 * (1 + adjFor(2)), w1 = mround(t0 * .7);
@@ -422,7 +426,7 @@ TM₂ = ${f2(t0)} × 1.010 = ${f2(nt)} kg
 Week 2 = mround(${f2(nt)} × 0.725, 2.5) = ${f1(mround(nt * .725))} kg
 e1RM from that set = ${f1(w1)} × (1 + ${got}/30) = ${f1(epley(w1, got))} kg</div>`;
   }
-  let h = `<div class="card"><h2>Rep target → TM adjustment</h2>
+  let h = GLOSSARY + `<div class="card"><h2>Rep target → TM adjustment</h2>
   <div class="formula">d = reps(last set) − target
 
 TM(w+1) = TM(w) · (1 + adj(d))
@@ -509,7 +513,8 @@ document.addEventListener('click', ev => {
   const a = b.dataset.act!, v = b.dataset.v!, pd = PD(), ps = PS();
   if (a !== 'reset') resetArm = false; if (a !== 'newRun') newRunArm = false;
   if (['fail', 'skip', 'novDone', 'novSkip', 'accSkip'].includes(a)) markDate(b);
-  if (a === 'tab') { S.tab = v; openSwap = null; save(); render(); window.scrollTo(0, 0); }
+  if (a === 'abbr') { S.settings.full = !S.settings.full; save(); render(); }
+  else if (a === 'tab') { S.tab = v; openSwap = null; save(); render(); window.scrollTo(0, 0); }
   else if (a === 'prog') { S.prog = v as State['prog']; todaySel = null; focusIdx = 0; openSwap = null; save(); render(); }
   else if (a === 'wk') { pd.week = Math.max(1, Math.min(weeks(), pd.week + (+v))); save(); render(); }
   else if (a === 'novDone') {

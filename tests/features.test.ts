@@ -176,3 +176,17 @@ describe('focus presets', () => {
     expect(suggestAlts('curlInc', 'gym', ['curlPre']).map(a => a.id)).not.toContain('curlPre');
   });
 });
+
+import { fullWords } from '../src/ui/words';
+describe('full words mode', () => {
+  it('spells out the abbreviations', () => {
+    expect(fullWords('TM 72 kg · 70%')).toBe('Training max 72 kg · 70%');
+    expect(fullWords('+2 vs target → TM +1% (72 → 72.7)')).toBe('+2 versus target → training max +1% (72 → 72.7)');
+    expect(fullWords('e1RM ≈ 80 kg · TM = 0.9 × e1RM')).toBe('Estimated one-rep max ≈ 80 kg · training max = 0.9 × estimated one-rep max');
+    expect(fullWords('3 sets × 8–15 reps · 0–2 RIR')).toBe('3 sets × 8–15 reps · 0–2 reps in reserve');
+    expect(fullWords('about 2 in reserve (RPE 8)')).toBe('about 2 in reserve (effort 8 out of 10)');
+    expect(fullWords('DB bench press')).toBe('Dumbbell bench press'); expect(fullWords('12.5 kg / DB')).toBe('12.5 kg / dumbbell');
+    expect(fullWords('Cable RDL + vest')).toBe('Cable Romanian deadlift + vest'); expect(fullWords('SBS Hypertrophy · 21 wk')).toBe('SBS Hypertrophy · 21 weeks');
+    expect(fullWords('Squat')).toBe('Squat');
+  });
+});

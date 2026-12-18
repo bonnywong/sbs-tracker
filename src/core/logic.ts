@@ -22,7 +22,7 @@ export interface NovLog { wt?: number; r?: number; done?: boolean; skip?: boolea
 interface ProgSettings { plan: Slot[][]; warn: string[]; weak: Record<string, number>; dayLoc: Loc[]; swaps: Record<string, string>; focus: Focus }
 export interface State {
   v: number; savedAt: number; prog: Prog; tab: string;
-  settings: { bar: number | string; plates: string; rest: Record<string, number>; cableMax: number; cableStep: number; vest: number; notify: boolean };
+  settings: { bar: number | string; plates: string; rest: Record<string, number>; cableMax: number; cableStep: number; vest: number; notify: boolean; full: boolean };
   sbs: ProgSettings & { ci: number; cycles: Run[]; e1rm: Record<string, string>; tmPct: number };
   nov: ProgSettings & { week: number; log: Record<string, NovLog>; acc: Record<string, AccLog>; loc: Record<string, Loc>; swap: Record<string, string>; dates: Record<string, string> };
   modes: Record<string, CableMode>;
@@ -33,7 +33,7 @@ export interface State {
 export const newRun = (): Run => ({ week: 1, reps: {}, fail: {}, skip: {}, wt: {}, acc: {}, loc: {}, swap: {}, calib: {}, startOv: {}, dates: {} });
 export const defaults = (): State => ({
   v: 3, savedAt: 0, prog: 'sbs', tab: 'today',
-  settings: { bar: 20, plates: '25,20,15,10,5,2.5,1.25', rest: { main: 180, aux: 120, acc: 90, nov: 120 }, cableMax: 45, cableStep: 1, vest: 20, notify: false },
+  settings: { bar: 20, plates: '25,20,15,10,5,2.5,1.25', rest: { main: 180, aux: 120, acc: 90, nov: 120 }, cableMax: 45, cableStep: 1, vest: 20, notify: false, full: true },
   sbs: { ci: 0, cycles: [newRun()], e1rm: { squat: '80', bench: '50', dl: '100', ohp: '30' }, tmPct: 90, plan: null as any, warn: [],
     weak: { sideDelts: 2, biceps: 2, triceps: 2, back: 3, calves: 2, hams: 2, chest: 1 }, dayLoc: [...SBS_DAY_LOC], swaps: {}, focus: 'custom' },
   nov: { week: 1, log: {}, loc: {}, swap: {}, acc: {}, dates: {}, plan: null as any, warn: [], weak: { biceps: 2, triceps: 2, chest: 2, sideDelts: 2 },
