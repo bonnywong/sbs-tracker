@@ -147,3 +147,4 @@ button:disabled{opacity:.45;cursor:default}
 .file{display:none}
 .topright{display:flex;align-items:center;gap:8px}
 #abbr{padding:3px 8px;font-size:12px}
+.alt .btns{flex-wrap:wrap;justify-content:flex-end}

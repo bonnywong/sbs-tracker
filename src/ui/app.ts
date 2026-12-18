@@ -17,6 +17,7 @@ import DEMOS_JSON from '../data/demos.json';
 
 const INSTR = INSTR_JSON as Record<string, string[]>, DEMOS = new Set(DEMOS_JSON as string[]);
 let S: State;
+let swapPick: string | null = null;   // exercise currently chosen in an open Swap panel
 let openDemo: string | null = null, openPlates: string | null = null, openSwap: string | null = null;
 let todaySel: { w: number; d: number } | null = null, focusIdx = 0, resetArm = false, newRunArm = false, undoAt = 0;
 const TABS = [['today', 'Today'], ['week', 'Week'], ['volume', 'Sets / muscle'], ['progress', 'Progress'], ['body', 'Body'], ['setup', 'Setup'], ['how', 'How it works']];
@@ -93,11 +94,12 @@ function tags(Lf: Lift) { return `${Lf.t === 'aux' ? '<span class="tag">aux</spa
 /* ---------- swap panels ---------- */
 function liftSwapPanel(dk: string, slot: string, id: string, w: number, d: number) {
   if (openSwap !== dk) return ''; const lifts = liftsOf(S.prog), loc = L.locOf(S, S.prog, w, d), ses = PD().swap[w + '|' + d + '|' + slot];
+  const pick = swapPick && lifts[swapPick]?.slot === slot ? swapPick : id;
   return `<div class="panel"><div class="hint" style="margin-bottom:4px">Variants of ${esc(lifts[slot].n)}. Each one keeps its own ${S.prog === 'sbs' ? 'training max' : 'progression'}.</div>
-    <select id="swapSel" aria-label="Variant">${variantsOf(S.prog, slot).map(v => `<option value="${v}" ${sel(v, id)}>${esc(lifts[v].n)}${lifts[v].cable ? ' · cable' : ''}${lifts[v].gymOnly ? ' · gym only' : lifts[v].home ? ' · home' : ''}</option>`).join('')}</select>
+    <select id="swapSel" aria-label="Variant">${variantsOf(S.prog, slot).map(v => `<option value="${v}" ${sel(v, pick)}>${esc(lifts[v].n)}${lifts[v].cable ? ' · cable' : ''}${lifts[v].gymOnly ? ' · gym only' : lifts[v].home ? ' · home' : ''}</option>`).join('')}</select>
     <div class="inrow" style="margin-top:0"><button class="btn sm primary" data-act="swapLift" data-m="s" data-slot="${slot}" data-w="${w}" data-d="${d}">This session</button>
     <button class="btn sm" data-act="swapLift" data-m="p" data-slot="${slot}" data-w="${w}" data-d="${d}">Always at ${loc === 'gym' ? 'the gym' : 'home'}</button>
-    ${ses ? `<button class="btn sm" data-act="swapLift" data-m="x" data-slot="${slot}" data-w="${w}" data-d="${d}">Undo session swap</button>` : ''}</div></div>`;
+    ${ses ? `<button class="btn sm" data-act="swapLift" data-m="x" data-slot="${slot}" data-w="${w}" data-d="${d}">Undo session swap</button>` : ''}${demoBtn('S|' + pick, lifts[pick].demo)}</div>${demoPanel('S|' + pick, lifts[pick].demo, !!lifts[pick].cable)}</div>`;
 }
 function exOptions(cur: string) {
   let h = ''; for (const g in GROUPS) h += `<optgroup label="${GROUPS[g]}">` + LIB.filter(e => e.g === g).map(e => `<option value="${e.id}" ${sel(e.id, cur)}>${esc(e.n)}${e.cable ? ' · cable' : e.home ? ' · home' : ''}</option>`).join('') + `</optgroup>`; return h;
@@ -105,14 +107,14 @@ function exOptions(cur: string) {
 function altList(exId: string, loc: Loc, dayExs: string[], attrs: string, session: boolean) {
   const alts = suggestAlts(exId, loc, dayExs);
   if (!alts.length) return `<div class="hint">No other ${esc(GROUPS[EX[exId].g].toLowerCase())} exercise fits ${loc === 'gym' ? 'the gym' : 'home'}.</div>`;
-  return `<div class="hint" style="margin-top:6px">Suggested for ${esc(GROUPS[EX[exId].g].toLowerCase())} ${loc === 'gym' ? 'at the gym' : 'at home'}:</div>` + alts.map((a, n) => `<div class="alt"><div><b>${n + 1}. ${esc(a.n)}</b>${esc(a.why)}</div><div class="btns">${session ? `<button class="btn sm" data-act="accSwap" data-m="s" data-ex="${a.id}" ${attrs}>Session</button>` : ''}<button class="btn sm" data-act="accSwap" data-m="p" data-ex="${a.id}" ${attrs}>${session ? 'Always' : 'Use'}</button></div></div>`).join('');
+  return `<div class="hint" style="margin-top:6px">Suggested for ${esc(GROUPS[EX[exId].g].toLowerCase())} ${loc === 'gym' ? 'at the gym' : 'at home'}:</div>` + alts.map((a, n) => `<div class="alt"><div><b>${n + 1}. ${esc(a.n)}</b>${esc(a.why)}</div><div class="btns">${session ? `<button class="btn sm" data-act="accSwap" data-m="s" data-ex="${a.id}" ${attrs}>Session</button>` : ''}<button class="btn sm" data-act="accSwap" data-m="p" data-ex="${a.id}" ${attrs}>${session ? 'Always' : 'Use'}</button>${demoBtn('G|' + a.id, EX[a.id].demo)}</div></div>${demoPanel('G|' + a.id, EX[a.id].demo, !!EX[a.id].cable)}`).join('');
 }
 function accSwapPanel(dk: string, slot: Slot, view: Slot, w: number, d: number, i: number) {
   if (openSwap !== dk) return ''; const loc = L.locOf(S, S.prog, w, d), attrs = `data-w="${w}" data-d="${d}" data-i="${i}"`;
-  const dayExs = PS().plan[d].map((s, j) => L.slotView(S, S.prog, w, d, s, j).ex);
-  return `<div class="panel"><select id="swapSel" aria-label="Exercise">${exOptions(view.ex)}</select>
+  const dayExs = PS().plan[d].map((s, j) => L.slotView(S, S.prog, w, d, s, j).ex), pick = swapPick && EX[swapPick] ? swapPick : view.ex;
+  return `<div class="panel"><select id="swapSel" aria-label="Exercise">${exOptions(pick)}</select>
     <div class="inrow" style="margin-top:0"><button class="btn sm primary" data-act="accSwap" data-m="s" ${attrs}>This session</button><button class="btn sm" data-act="accSwap" data-m="p" ${attrs}>Always</button>
-    ${PD().swap[w + '|' + d + '|A' + i] ? `<button class="btn sm" data-act="accSwap" data-m="x" ${attrs}>Undo session swap</button>` : ''}</div>
+    ${PD().swap[w + '|' + d + '|A' + i] ? `<button class="btn sm" data-act="accSwap" data-m="x" ${attrs}>Undo session swap</button>` : ''}${demoBtn('S|' + pick, EX[pick].demo)}</div>${demoPanel('S|' + pick, EX[pick].demo, !!EX[pick].cable)}
     ${altList(view.ex, loc, dayExs, attrs, true)}<div class="hint" style="margin-top:6px">In the plan: ${esc(EX[slot.ex].n)}. Each exercise keeps its own load history.</div></div>`;
 }
 
@@ -534,7 +536,7 @@ document.addEventListener('click', ev => {
   else if (a === 'loc') { const l = b.dataset.l as Loc; if (l === ps.dayLoc[+v.split('|')[1]]) delete pd.loc[v]; else pd.loc[v] = l; openSwap = null; focusIdx = Math.max(0, focusIdx); save(); render(); }
   else if (a === 'demo') { openDemo = openDemo === v ? null : v; render(); }
   else if (a === 'plates') { openPlates = openPlates === v ? null : v; render(); }
-  else if (a === 'swapOpen') { openSwap = openSwap === v ? null : v; render(); }
+  else if (a === 'swapOpen') { openSwap = openSwap === v ? null : v; swapPick = null; if (openDemo && /^[SG]|/.test(openDemo)) openDemo = null; render(); }
   else if (a === 'swapLift') {
     const { m, slot, w, d } = b.dataset as Record<string, string>, k = w + '|' + d + '|' + slot, id = ($('swapSel') as HTMLSelectElement).value, loc = L.locOf(S, S.prog, +w, +d);
     if (m === 'x') delete pd.swap[k];
@@ -590,6 +592,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('change', ev => {
   const el = ev.target as HTMLInputElement, f = el.dataset.f; if (!S) return;
   if (el.id === 'file') { const file = el.files && el.files[0]; if (file) file.text().then(restore); el.value = ''; return; }
+  if (el.id === 'swapSel') { swapPick = el.value; if (openDemo && openDemo.startsWith('S|')) openDemo = 'S|' + el.value; render(); return; }
   if (!f) return; const pd = PD(), ps = PS(), k = el.dataset.k!;
   if (['sbsWt', 'sbsReps', 'novWt', 'novR', 'accWt', 'accR'].includes(f)) markDate(el);
   if (f === 'week') { pd.week = +el.value; }
