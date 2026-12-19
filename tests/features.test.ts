@@ -190,3 +190,12 @@ describe('full words mode', () => {
     expect(fullWords('Squat')).toBe('Squat');
   });
 });
+
+import { restTrack } from '../src/timer';
+describe('rest timer track', () => {
+  it('is a WAV of the rest length with beeps only at the end', () => {
+    const t = restTrack(90); expect(String.fromCharCode(...t.slice(0, 4))).toBe('RIFF'); expect(t.length).toBe(44 + Math.round(91.2 * 8000));
+    expect(t.slice(44, 44 + 90 * 8000).every(x => x === 128)).toBe(true);          // silent during the rest
+    expect(t.slice(44 + 90 * 8000).some(x => x > 200)).toBe(true);                 // beeps after it
+  });
+});
