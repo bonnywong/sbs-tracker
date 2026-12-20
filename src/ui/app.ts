@@ -188,7 +188,7 @@ function rowSbs(id: string, slot: string, w: number, d: number) {
   const cut = short ? `Set ${lastI + 1} counts as your last set · ` : '';
   if (calib) { if (r != null) { const est = epley(used!, r); fb = `<span class="chip up">Calibrated: e1RM ${f1(est)} → TM ${f1(tm[w])}</span>`; e1 = `<div class="sub muted">e1RM ≈ ${f1(est)} kg (${f1(used)} × (1 + ${r}/30)) · TM = ${CALIB} × e1RM, used from next week</div>`; } }
   else if (skipped) fb = tm[w] < tm[i] ? `<span class="chip down">3rd skip in a row → TM −5% (${f1(tm[i])} → ${f1(tm[w])})</span>` : `<span class="chip flat">Skipped – TM held at ${f1(tm[i])}</span>`;
-  else if (failed) fb = `<span class="chip down">Failed set → TM −5% (${f1(tm[i])} → ${f1(tm[w])})</span>`;
+  else if (failed) fb = `<span class="chip down">${L.shortSet(sv, pr.reps[i]) >= 0 ? `Set ${L.shortSet(sv, pr.reps[i]) + 1} short of ${pr.reps[i]}` : 'Failed set'} → TM −5% (${f1(tm[i])} → ${f1(tm[w])})</span>`;
   else if (r != null) {
     const dd = r - pr.tgt[i];
     if (isDeload(w)) fb = `<span class="chip flat">Deload – TM stays ${f1(tm[i])}</span>`;
@@ -449,7 +449,8 @@ e1RM from that set = ${f1(w1)} × (1 + ${got}/30) = ${f1(epley(w1, got))} kg</di
 
 TM(w+1) = TM(w) · (1 + adj(d))
   deload week or not logged: TM(w+1) = TM(w)
-  set marked failed (any week): · 0.95
+  a set before the last short of its reps,
+  or marked failed (any week): · 0.95
   didn’t do: TM(w+1) = TM(w); 3rd skip in a row: · 0.95
 
 load(w) = mround(TM(w) · int(w), 2.5)</div>
@@ -619,7 +620,7 @@ document.addEventListener('change', ev => {
     const C = cyc(), n = num(el.value), [w, id] = k.split('|');
     if (!L.tmChain(S, id) && !isDeload(+w)) C.calib[id] = +w;                 // no TM yet: this becomes the calibration week
     if (f === 'sbsWt') { if (n == null) delete C.wt[k]; else { C.wt[k] = n; delete C.skip[k]; } }
-    else if (f === 'sbsSet') L.logSet(C, k, +el.dataset.i!, n);
+    else if (f === 'sbsSet') L.logSet(C, k, +el.dataset.i!, n, L.P(id).reps[+w - 1]);
     else { if (n == null) delete C.reps[k]; else { C.reps[k] = Math.round(n); delete C.skip[k]; } }
     if (C.calib[id] === +w && C.wt[k] == null && C.reps[k] == null) delete C.calib[id];
   }

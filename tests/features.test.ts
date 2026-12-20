@@ -194,9 +194,12 @@ describe('full words mode', () => {
 import { restTrack } from '../src/timer';
 describe('rest timer track', () => {
   it('is a WAV of the rest length with beeps only at the end', () => {
-    const t = restTrack(90); expect(String.fromCharCode(...t.slice(0, 4))).toBe('RIFF'); expect(t.length).toBe(44 + Math.round(91.2 * 8000));
-    expect(t.slice(44, 44 + 90 * 8000).every(x => x === 128)).toBe(true);          // silent during the rest
-    expect(t.slice(44 + 90 * 8000).some(x => x > 200)).toBe(true);                 // beeps after it
+    const t = restTrack(90), v = new DataView(t.buffer), at = (sec: number) => Math.abs(v.getInt16(44 + Math.round(sec * 8000) * 2, true));
+    expect(String.fromCharCode(...t.slice(0, 4))).toBe('RIFF'); expect(t.length).toBe(44 + Math.round(93.4 * 8000) * 2);
+    let quiet = 0; for (let x = 0; x < 90 * 8000; x++) quiet = Math.max(quiet, Math.abs(v.getInt16(44 + x * 2, true)));
+    expect(quiet).toBeLessThanOrEqual(2);                                            // inaudible during the rest
+    let loud = 0; for (let x = 90 * 8000; x < 93 * 8000; x++) loud = Math.max(loud, Math.abs(v.getInt16(44 + x * 2, true)));
+    expect(loud).toBeGreaterThan(20000); expect(at(10)).toBeLessThanOrEqual(2);      // alarm after it
   });
 });
 
@@ -213,5 +216,17 @@ describe('per-set reps', () => {
     const C = run(); logSet(C, '1|squat', 0, 8); logSet(C, '1|squat', 0, null); expect(C.reps['1|squat']).toBeUndefined(); expect(C.sets['1|squat']).toBeUndefined();
     C.reps['2|squat'] = 12; expect(setsOf(C, '2|squat')).toEqual([null, null, null, 12]);
     logSet(C, '2|squat', 0, 8); expect(C.reps['2|squat']).toBe(12);
+  });
+});
+
+describe('short earlier set', () => {
+  const run = () => ({ week: 1, reps: {}, fail: {}, skip: {}, wt: {}, acc: {}, loc: {}, swap: {}, calib: {}, startOv: {}, dates: {} }) as any;
+  it('counts as a failed set, and clears when corrected', () => {
+    const C = run(), k = '1|squat';
+    logSet(C, k, 0, 7, 8); expect(C.fail[k]).toBeUndefined();          // only set so far: it is the last set, scored by the table
+    logSet(C, k, 1, 8, 8); expect(C.fail[k]).toBe(true);
+    logSet(C, k, 0, 8, 8); expect(C.fail[k]).toBeUndefined();
+    logSet(C, k, 2, 6, 8); expect(C.fail[k]).toBeUndefined(); expect(C.reps[k]).toBe(6);   // stopped at 3: set 3 is the last set
+    logSet(C, k, 3, 10, 8); expect(C.fail[k]).toBe(true);
   });
 });

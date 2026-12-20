@@ -147,12 +147,20 @@ export function setsOf(C: Run, k: string): (number | null)[] {
   const s = C.sets && C.sets[k]; if (s) return Array.from({ length: SETS }, (_, n) => s[n] ?? null);
   const r = C.reps[k]; return Array.from({ length: SETS }, (_, n) => n === SETS - 1 && r != null ? r : null);
 }
-/** Logs one set. The last set you actually did counts as the "last set" for the rep target, so stopping after 3 sets scores set 3. */
-export function logSet(C: Run, k: string, i: number, n: number | null) {
+/** Logs one set. The last set you actually did counts as the "last set" for the rep target, so stopping after 3 sets scores set 3.
+    With `need` (the prescribed reps), a set before that one that fell short marks the lift as a failed set. */
+export function logSet(C: Run, k: string, i: number, n: number | null, need?: number) {
   const s = setsOf(C, k); s[i] = n == null ? null : Math.max(0, Math.round(n));
-  const last = s.reduce((m: number | null, v) => v != null ? v : m, null);
+  const li = s.reduce((m: number, v, j) => v != null ? j : m, -1);
   C.sets = C.sets || {};
-  if (last == null) { delete C.sets[k]; delete C.reps[k]; } else { C.sets[k] = s; C.reps[k] = last; delete C.skip[k]; }
+  if (li < 0) { delete C.sets[k]; delete C.reps[k]; if (need != null) delete C.fail[k]; return; }
+  C.sets[k] = s; C.reps[k] = s[li]!; delete C.skip[k];
+  if (need != null) { if (shortSet(s, need) >= 0) C.fail[k] = true; else delete C.fail[k]; }
+}
+/** Index of the first set before the last one done that is below the prescribed reps, or -1. */
+export function shortSet(s: (number | null)[], need: number) {
+  const li = s.reduce((m: number, v, j) => v != null ? j : m, -1);
+  return s.findIndex((v, j) => v != null && j < li && v < need);
 }
 
 /* ---------- SBS training max ---------- */
