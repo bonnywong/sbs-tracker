@@ -18,7 +18,7 @@ import DEMOS_JSON from '../data/demos.json';
 const INSTR = INSTR_JSON as Record<string, string[]>, DEMOS = new Set(DEMOS_JSON as string[]);
 let S: State;
 let swapPick: string | null = null;   // exercise currently chosen in an open Swap panel
-let openDemo: string | null = null, openPlates: string | null = null, openSwap: string | null = null;
+let openDemo: string | null = null, openPlates: string | null = null, openSwap: string | null = null, openMore: string | null = null;
 let todaySel: { w: number; d: number } | null = null, focusIdx = 0, resetArm = false, newRunArm = false, undoAt = 0;
 const TABS = [['today', 'Today'], ['week', 'Week'], ['volume', 'Sets / muscle'], ['progress', 'Progress'], ['body', 'Body'], ['setup', 'Setup'], ['how', 'How it works']];
 const COLORS = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6'];
@@ -42,7 +42,10 @@ function render() {
   $('progSeg').innerHTML = [['sbs', 'SBS Hypertrophy · 21 wk'], ['nov', 'SBS Novice Hypertrophy']].map(([k, l]) => `<button data-act="prog" data-v="${k}" class="${S.prog === k ? 'on' : ''}">${l}</button>`).join('');
   $('tabs').innerHTML = TABS.map(([k, l]) => `<button data-act="tab" data-v="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('');
   const views: Record<string, () => string> = { today: viewToday, week: viewWeek, volume: viewVolume, progress: viewProgress, body: viewBody, setup: viewSetup, how: viewHow };
+  const ae = document.activeElement as HTMLElement | null, fk = ae && ae.tagName === 'INPUT' && ae.dataset.f ? `input[data-f="${ae.dataset.f}"][data-k="${ae.dataset.k}"]${ae.dataset.i != null ? `[data-i="${ae.dataset.i}"]` : ''}` : '';
   $('main').innerHTML = (views[S.tab] || viewToday)();
+  if (fk) { const n = document.querySelector<HTMLInputElement>(fk); if (n) { n.focus({ preventScroll: true }); n.select(); } }
+  const st = document.querySelector<HTMLElement>('.steps'), cu = st && st.querySelector<HTMLElement>('.cur'); if (st && cu) st.scrollLeft = cu.offsetLeft - 40;
   if (S.tab === 'progress') drawProgress(); if (S.tab === 'body') drawBody();
   setFullWords(!!S.settings.full);
 }
@@ -80,13 +83,17 @@ function unit(x: Loadable, kg?: number | null) {
   if (x.cable) return x.cable.sides === 2 ? `kg total${kg != null ? ` · ${f1(kg / 2)}/side` : ''}` : 'kg · one cable';
   return 'kg' + (x.db ? ' / DB' : '');
 }
-function cableLine(id: string, x: Loadable, kg: number | null | undefined, hasLogs: boolean) {
-  if (!x.cable) return '';
-  const mode = L.modeOf(S, id), info = L.cableInfo(S, x, kg ?? null);
-  let h = `<div class="inrow">Cable mode <select data-f="mode" data-k="${id}" data-logs="${hasLogs ? 1 : ''}" aria-label="Cable mode">${x.cable.modes.map(m => `<option value="${m}" ${sel(m, mode)}>${MODE_NAMES[m]}</option>`).join('')}</select>${x.vest ? `<span class="hint">wear the ${f1(+S.settings.vest)} kg vest (not counted in the kg)</span>` : ''}</div>`;
-  if (info && info.over) h += `<div class="note">This needs ${f1(info.side)} kg per side, above the ${f1(+S.settings.cableMax)} kg limit. Options: do it at the gym${x.vest ? '' : ', add the vest'}, slow the tempo (3–4 s down) at ${f1(+S.settings.cableMax * info.sides)} kg${info.sides === 2 ? ', or train one side at a time' : ''}.</div>`;
-  return h;
+function cableMode(id: string, x: Loadable, hasLogs: boolean) {
+  if (!x.cable) return ''; const mode = L.modeOf(S, id);
+  return `<div class="inrow">Cable mode <select data-f="mode" data-k="${id}" data-logs="${hasLogs ? 1 : ''}" aria-label="Cable mode">${x.cable.modes.map(m => `<option value="${m}" ${sel(m, mode)}>${MODE_NAMES[m]}</option>`).join('')}</select>${x.vest ? `<span class="hint">wear the ${f1(+S.settings.vest)} kg vest (not counted in the kg)</span>` : ''}</div>`;
 }
+function cableWarn(x: Loadable, kg: number | null | undefined) {
+  const info = x.cable ? L.cableInfo(S, x, kg ?? null) : null; if (!info || !info.over) return '';
+  return `<div class="note">Needs ${f1(info.side)} kg per side, above the ${f1(+S.settings.cableMax)} kg limit. Do it at the gym${x.vest ? '' : ', add the vest'}, or slow the tempo at ${f1(+S.settings.cableMax * info.sides)} kg${info.sides === 2 ? ', or train one side at a time' : ''}.</div>`;
+}
+function cableLine(id: string, x: Loadable, kg: number | null | undefined, hasLogs: boolean) { return cableMode(id, x, hasLogs) + cableWarn(x, kg); }
+function moreBtn(key: string) { return `<button class="btn sm ${openMore === key ? 'on' : ''}" data-act="more" data-v="${key}" aria-label="More options">⋯</button>`; }
+const setBox = (label: string, cls: string, input: string) => `<label class="set ${cls}"><span>${label}</span>${input}</label>`;
 const liftHasLogs = (id: string) => S.prog === 'sbs' ? Object.keys({ ...cyc().reps, ...cyc().wt }).some(k => k.endsWith('|' + id)) : Object.keys(S.nov.log).some(k => k.endsWith('|' + id));
 const accHasLogs = (id: string) => Object.keys(PD().acc).some(k => k.endsWith('|' + id));
 function tags(Lf: Lift) { return `${Lf.t === 'aux' ? '<span class="tag">aux</span>' : ''}${Lf.home ? '<span class="tag">home</span>' : ''}${Lf.cable ? '<span class="tag cable">cable</span>' : ''}${Lf.gymOnly ? '<span class="tag">gym only</span>' : ''}`; }
@@ -144,7 +151,7 @@ function viewToday() {
   h += deloadNote(w);
   const doneN = items.filter(it => L.itemDone(S, S.prog, w, d, it)).length;
   h += `<div class="card"><div class="dayhead"><h2>${S.prog === 'sbs' ? runLabel() : ''}Week ${w} · Day ${d + 1}<small style="font-weight:400;color:var(--ink3);font-size:12px;margin-left:6px">${doneN}/${items.length} done</small></h2>${locSeg(w, d)}</div>`;
-  h += `<div class="steps">${items.map((it, i) => {
+  h += `<div class="progress"><i style="width:${items.length ? doneN / items.length * 100 : 0}%"></i></div><div class="steps">${items.map((it, i) => {
     const st = L.itemDone(S, S.prog, w, d, it), nm = it.k === 'L' ? L.liftInfo(it.id).n : EX[L.slotView(S, S.prog, w, d, it.sl, it.i).ex].n;
     return `<button data-act="focus" data-v="${i}" class="${i === focusIdx ? 'cur' : ''} ${st === 'ok' ? 'ok' : st === 'skip' ? 'sk' : ''}">${st === 'ok' ? '✓ ' : ''}${esc(nm)}</button>`;
   }).join('')}</div>`;
@@ -157,35 +164,41 @@ function viewToday() {
 function rowSbs(id: string, slot: string, w: number, d: number) {
   const Lf = SBS_LIFTS[id], tm = L.tmChain(S, id), pr = L.P(id), i = w - 1, C = cyc();
   const key = w + '|' + id, r = C.reps[key], failed = !!C.fail[key], skipped = !!C.skip[key], dk = 'L|' + slot + '|' + d, step = Lf.cable ? L.stepOf(S, Lf) : 0.5;
-  const name = `<div class="lname">${esc(Lf.n)}${tags(Lf)}</div>`, sets = `<div class="sub">${SETS} sets: ${SETS - 1} × ${pr.reps[i]}, last set to failure → target <b>${pr.tgt[i]}+</b></div>`;
-  const inputs = (ph: string, ov: number | null | undefined) => `<div class="inrow">Weight <input type="number" inputmode="decimal" step="${step}" data-f="sbsWt" data-k="${key}" data-d="${d}" value="${ov ?? ''}" placeholder="${ph}" aria-label="${esc(Lf.n)} weight used">
-      Last-set reps <input type="number" inputmode="numeric" min="0" data-f="sbsReps" data-k="${key}" data-d="${d}" value="${r ?? ''}" aria-label="${esc(Lf.n)} last set reps"></div>`;
+  const sv = L.setsOf(C, key), lastI = sv.reduce((m: number, v, n) => v != null ? n : m, -1), short = lastI >= 0 && lastI < SETS - 1;
+  const boxes = (ph: string, ov: number | null | undefined) => `<div class="sets">${setBox('kg', 'wtbox', `<input type="number" inputmode="decimal" step="${step}" data-f="sbsWt" data-k="${key}" data-d="${d}" value="${ov ?? ''}" placeholder="${ph}" aria-label="${esc(Lf.n)} weight used">`)}${Array.from({ length: SETS }, (_, n) => {
+    const v = sv[n], top = n === SETS - 1, cls = v == null ? '' : top ? (v >= pr.tgt[i] ? 'hit' : 'low') : v >= pr.reps[i] ? 'hit' : 'miss';
+    return setBox(top ? 'Max' : 'Set ' + (n + 1), cls, `<input type="number" inputmode="numeric" min="0" data-f="sbsSet" data-k="${key}" data-d="${d}" data-i="${n}" value="${v ?? ''}" placeholder="${top ? pr.tgt[i] + '+' : pr.reps[i]}" aria-label="${esc(Lf.n)} set ${n + 1} reps">`);
+  }).join('')}</div>`;
+  let prev = ''; for (let x = w - 1; x >= 1 && !prev; x--) { const pk = x + '|' + id; if (C.reps[pk] == null) continue; const ld = L.sbsLoad(S, id, x), ps = C.sets && C.sets[pk];
+    prev = `<div class="prev">Week ${x}: ${ld && ld.used != null ? `<b>${f1(ld.used)} kg</b> × ` : ''}${ps ? ps.filter(v => v != null).join(' · ') : C.reps[pk] + ' on the last set'}</div>`; }
+  const name = `<div class="lname">${esc(Lf.n)}${tags(Lf)}</div>`, sets = `<div class="sub">${SETS - 1} × ${pr.reps[i]}, then max reps · aim for <b>${pr.tgt[i]}+</b></div>`;
   const marks = `<div class="inrow"><button class="btn sm ${failed ? 'fail' : ''}" data-act="fail" data-v="${key}" data-d="${d}">${failed ? '✕ Set failed' : 'Mark a set failed'}</button><button class="btn sm ${skipped ? 'skip' : ''}" data-act="skip" data-v="${key}" data-d="${d}">${skipped ? '✓ Didn’t do' : 'Didn’t do'}</button></div>`;
-  const tools = (fb: string) => `<div class="inrow">${restBtn(S.settings.rest[Lf.t!], Lf.n)}${Lf.bb ? plateBtn(dk) : ''}${demoBtn(dk, Lf.demo)}${swapBtn(dk)} ${fb}</div>`;
-  const note = Lf.note ? `<div class="sub muted">${esc(Lf.note)}</div>` : '';
+  const tools = `<div class="tools">${restBtn(S.settings.rest[Lf.t!], Lf.n)}${Lf.bb ? plateBtn(dk) : ''}${demoBtn(dk, Lf.demo)}${swapBtn(dk)}${moreBtn(dk)}</div>`;
+  const more = (body: string) => openMore === dk ? `<div class="panel">${body}${Lf.note ? `<div class="sub muted">${esc(Lf.note)}</div>` : ''}${cableMode(id, Lf, liftHasLogs(id))}${marks}</div>` : '';
   if (!tm) {   // no training max yet: calibration week
     const ov = C.wt[key], dl = isDeload(w);
-    const how = dl ? `Deload week: use an easy load for ${pr.reps[i]} reps. Calibration starts next week.`
-      : `<b>Calibration week.</b> No training max for this lift yet. Work up to a load you can do for ${pr.reps[i]} reps with about 2 in reserve (RPE 8). Do ${SETS - 1} × ${pr.reps[i]}, then take the last set to failure and log weight and reps. TM = ${CALIB} × e1RM of that set.${Lf.est || MAIN_IDS.includes(id) ? ' Or enter a max in Setup.' : ''}`;
-    return `<div class="lift ${skipped ? 'skipped' : ''}"><div class="lrow"><div>${name}${sets}${note}</div><div class="wt">${ov != null ? f1(ov) : '—'} <small>${unit(Lf, ov)}</small></div></div>
-      <div class="calib">${how}</div>${inputs('kg', ov)}${cableLine(id, Lf, ov, liftHasLogs(id))}${marks}${tools(skipped ? '<span class="chip flat">Skipped</span>' : '')}
-      ${liftSwapPanel(dk, slot, id, w, d)}${demoPanel(dk, Lf.demo, !!Lf.cable)}</div>`;
+    const how = dl ? `Deload week: easy load for ${pr.reps[i]} reps. Calibration starts next week.`
+      : `<b>Calibration.</b> Pick a load you could do for about ${pr.reps[i] + 2} reps. Do ${SETS - 1} × ${pr.reps[i]}, then one all-out set.`;
+    return `<div class="lift ${skipped ? 'skipped' : ''}"><div class="lrow"><div>${name}${sets}</div><div class="wt">${ov != null ? f1(ov) : '—'} <small>${unit(Lf, ov)}</small></div></div>
+      <div class="calib">${how}</div>${boxes('kg', ov)}${cableWarn(Lf, ov)}${skipped ? '<div class="fb"><span class="chip flat">Skipped</span></div>' : ''}${tools}
+      ${more(`<div class="sub">TM = ${CALIB} × e1RM of your last set.${Lf.est || MAIN_IDS.includes(id) ? ' Or enter a max in Setup.' : ''}</div>`)}${liftSwapPanel(dk, slot, id, w, d)}${demoPanel(dk, Lf.demo, !!Lf.cable)}</div>`;
   }
   const { planned, used, ov, calib } = L.sbsLoad(S, id, w)!;
   let fb = '', e1 = '';
-  if (calib) { const est = epley(used!, r!); fb = `<span class="chip up">Calibrated: e1RM ${f1(est)} → TM ${f1(tm[w])}</span>`; e1 = `<div class="sub muted">e1RM ≈ ${f1(est)} kg (${f1(used)} × (1 + ${r}/30)) · TM = ${CALIB} × e1RM, used from next week</div>`; }
+  const cut = short ? `Set ${lastI + 1} counts as your last set · ` : '';
+  if (calib) { if (r != null) { const est = epley(used!, r); fb = `<span class="chip up">Calibrated: e1RM ${f1(est)} → TM ${f1(tm[w])}</span>`; e1 = `<div class="sub muted">e1RM ≈ ${f1(est)} kg (${f1(used)} × (1 + ${r}/30)) · TM = ${CALIB} × e1RM, used from next week</div>`; } }
   else if (skipped) fb = tm[w] < tm[i] ? `<span class="chip down">3rd skip in a row → TM −5% (${f1(tm[i])} → ${f1(tm[w])})</span>` : `<span class="chip flat">Skipped – TM held at ${f1(tm[i])}</span>`;
   else if (failed) fb = `<span class="chip down">Failed set → TM −5% (${f1(tm[i])} → ${f1(tm[w])})</span>`;
   else if (r != null) {
     const dd = r - pr.tgt[i];
     if (isDeload(w)) fb = `<span class="chip flat">Deload – TM stays ${f1(tm[i])}</span>`;
-    else { const a = adjFor(dd); fb = `<span class="chip ${a > 0 ? 'up' : a < 0 ? 'down' : 'flat'}">${dd >= 0 ? '+' : ''}${dd} vs target → TM ${pct(a)} (${f1(tm[i])} → ${f1(tm[w])})</span>`;
+    else { const a = adjFor(dd); fb = `<span class="chip ${a > 0 ? 'up' : a < 0 ? 'down' : 'flat'}">${cut}${dd >= 0 ? '+' : ''}${dd} vs target → TM ${pct(a)} (${f1(tm[i])} → ${f1(tm[w])})</span>`;
       const est = epley(used!, r); e1 = `<div class="sub muted">e1RM ≈ ${f1(est)} kg (${f1(used)} × (1 + ${r}/30)) · TM is ${Math.round(tm[w] / est * 100)}% of it</div>`; }
   }
-  return `<div class="lift ${skipped ? 'skipped' : ''}"><div class="lrow"><div>${name}${sets}
-    <div class="sub muted">${calib ? 'Calibration week' : `TM ${f1(tm[i])} kg · ${Math.round(pr.int[i] * 1000) / 10}%${ov != null && ov !== planned ? ` · planned ${f1(planned)}` : ''}`}</div>${note}</div>
+  return `<div class="lift ${skipped ? 'skipped' : ''}"><div class="lrow"><div>${name}${sets}</div>
     <div class="wt">${f1(used)} <small>${unit(Lf, used)}</small></div></div>
-    ${inputs(f1(planned), ov)}${e1}${cableLine(id, Lf, used, liftHasLogs(id))}${marks}${tools(fb)}
+    ${boxes(f1(planned), ov)}${prev}${cableWarn(Lf, used)}${fb ? `<div class="fb">${fb}</div>` : ''}${tools}
+    ${more(`<div class="sub">${calib ? 'Calibration week' : `TM ${f1(tm[i])} kg · ${Math.round(pr.int[i] * 1000) / 10}%${ov != null && ov !== planned ? ` · planned ${f1(planned)}` : ''}`}</div>${e1}`)}
     ${Lf.bb && openPlates === dk ? platePanel(used!, `${pr.reps[i]} (last ${pr.tgt[i]}+)`) : ''}${liftSwapPanel(dk, slot, id, w, d)}${demoPanel(dk, Lf.demo, !!Lf.cable)}</div>`;
 }
 
@@ -209,18 +222,21 @@ function rowNov(id: string, slot: string, w: number, d: number) {
 
 function rowAcc(d: number, i: number, slot: Slot, w: number) {
   const sl = L.slotView(S, S.prog, w, d, slot, i), e = EX[sl.ex], key = w + '|' + d + '|' + sl.ex, Lg = PD().acc[key] || {}, sug = L.accSuggest(S, S.prog, w, d, sl), dk = 'A|' + d + '|' + i;
-  let reps = ''; for (let k = 0; k < sl.sets; k++) reps += `<input type="number" inputmode="numeric" data-f="accR" data-k="${key}" data-d="${d}" data-i="${k}" data-slot="${i}" value="${Lg.r && Lg.r[k] != null ? Lg.r[k] : ''}" placeholder="s${k + 1}" aria-label="set ${k + 1} reps">`;
+  let reps = ''; for (let k = 0; k < sl.sets; k++) { const v = Lg.r && Lg.r[k] != null ? Lg.r[k] : null;
+    reps += setBox('Set ' + (k + 1), v == null ? '' : v >= sl.hi ? 'hit' : v < sl.lo ? 'miss' : 'in', `<input type="number" inputmode="numeric" data-f="accR" data-k="${key}" data-d="${d}" data-i="${k}" data-slot="${i}" value="${v ?? ''}" placeholder="${sl.lo}–${sl.hi}" aria-label="set ${k + 1} reps">`); }
   const done = (Lg.r || []).slice(0, sl.sets), allTop = done.length === sl.sets && done.every((v: number | null) => v != null && v >= sl.hi), under = done.some((v: number | null) => v != null && v < sl.lo);
   const from = sl.swappedFrom ? `<div class="hint">${sl.session ? 'this session only, instead of' : 'home version of'} ${esc(EX[sl.swappedFrom].n)}</div>` : '';
   const shownWt = Lg.wt != null ? Lg.wt : sug.wt, skipped = !!Lg.skip, away = L.locOf(S, S.prog, w, d) === 'home' && !e.home;
-  return `<div class="lift ${skipped ? 'skipped' : ''}"><div class="lrow"><div style="min-width:0"><div class="lname">${esc(e.n)}${e.cable ? '<span class="tag cable">cable</span>' : ''}</div>${from}
-    <div class="sub">${sl.sets} sets × ${sl.lo}–${sl.hi} reps · 0–2 RIR${sl.inc === 0 ? ' · band/bodyweight' : ''}</div></div>
+  const fb = (skipped ? '<span class="chip flat">Skipped – continues from your last session</span>' : '') + (allTop ? '<span class="chip up">Top of range → heavier next week</span>' : '') + (under ? '<span class="chip down">Below range → lighter next week</span>' : '');
+  return `<div class="lift ${skipped ? 'skipped' : ''}"><div class="lrow"><div style="min-width:0"><div class="lname">${esc(e.n)}${e.cable ? '<span class="tag cable">cable</span>' : ''}</div>
+    <div class="sub">${sl.sets} × ${sl.lo}–${sl.hi} · 0–2 RIR</div></div>
     <div class="wt">${shownWt != null ? f1(shownWt) : '—'} <small>${unit(e, shownWt)}</small></div></div>
-    <div class="sub" style="${sug.up ? 'color:var(--good)' : sug.down ? 'color:var(--bad)' : 'color:var(--ink3)'}">${sug.note}</div>
-    ${away ? '<div class="note">This one needs gym equipment and today is a Home day. Tap Swap for a home version.</div>' : ''}
-    <div class="inrow">Weight <input type="number" inputmode="decimal" step="0.25" data-f="accWt" data-k="${key}" data-d="${d}" value="${Lg.wt ?? ''}" placeholder="${sug.wt != null ? f1(sug.wt) : 'kg'}" aria-label="weight"> <span class="reps">${reps}</span></div>
-    ${cableLine(e.id, e, shownWt, accHasLogs(e.id))}
-    <div class="inrow"><button class="btn sm ${skipped ? 'skip' : ''}" data-act="accSkip" data-v="${key}" data-d="${d}">${skipped ? '✓ Didn’t do' : 'Didn’t do'}</button>${restBtn(S.settings.rest.acc, e.n)}${demoBtn(dk, e.demo)}${swapBtn(dk)}${skipped ? '<span class="chip flat">Skipped – continues from your last session</span>' : ''}${allTop ? '<span class="chip up">Top of range → progress next week</span>' : ''}${under ? '<span class="chip down">Below range → lighter next week</span>' : ''}</div>${accSwapPanel(dk, slot, sl, w, d, i)}${demoPanel(dk, e.demo, !!e.cable)}</div>`;
+    ${away ? '<div class="note">Needs gym equipment and today is a Home day. Tap Swap for a home version.</div>' : ''}
+    <div class="sets">${setBox('kg', 'wtbox', `<input type="number" inputmode="decimal" step="0.25" data-f="accWt" data-k="${key}" data-d="${d}" value="${Lg.wt ?? ''}" placeholder="${sug.wt != null ? f1(sug.wt) : 'kg'}" aria-label="weight">`)}${reps}</div>
+    <div class="prev" style="${sug.up ? 'color:var(--good)' : sug.down ? 'color:var(--bad)' : ''}">${sug.note}</div>
+    ${cableWarn(e, shownWt)}${fb ? `<div class="fb">${fb}</div>` : ''}
+    <div class="tools">${restBtn(S.settings.rest.acc, e.n)}${demoBtn(dk, e.demo)}${swapBtn(dk)}${moreBtn(dk)}</div>
+    ${openMore === dk ? `<div class="panel">${from}${cableMode(e.id, e, accHasLogs(e.id))}<div class="inrow"><button class="btn sm ${skipped ? 'skip' : ''}" data-act="accSkip" data-v="${key}" data-d="${d}">${skipped ? '✓ Didn’t do' : 'Didn’t do'}</button></div></div>` : ''}${accSwapPanel(dk, slot, sl, w, d, i)}${demoPanel(dk, e.demo, !!e.cable)}</div>`;
 }
 
 function viewVolume() {
@@ -529,12 +545,13 @@ document.addEventListener('click', ev => {
   else if (a === 'fail') { const C = cyc(); if (C.fail[v]) delete C.fail[v]; else { C.fail[v] = true; delete C.skip[v]; } save(); render(); }
   else if (a === 'skip') {
     const C = cyc(), [w, id] = v.split('|');
-    if (C.skip[v]) delete C.skip[v]; else { C.skip[v] = true; delete C.fail[v]; delete C.reps[v]; delete C.wt[v]; if (C.calib[id] === +w) delete C.calib[id]; }
+    if (C.skip[v]) delete C.skip[v]; else { C.skip[v] = true; delete C.fail[v]; delete C.reps[v]; delete C.wt[v]; if (C.sets) delete C.sets[v]; if (C.calib[id] === +w) delete C.calib[id]; }
     save(); render();
   }
   else if (a === 'accSkip') { const Lg = pd.acc[v] = pd.acc[v] || { r: [] }; if (Lg.skip) delete Lg.skip; else { Lg.skip = true; Lg.r = []; delete Lg.wt; } save(); render(); }
   else if (a === 'loc') { const l = b.dataset.l as Loc; if (l === ps.dayLoc[+v.split('|')[1]]) delete pd.loc[v]; else pd.loc[v] = l; openSwap = null; focusIdx = Math.max(0, focusIdx); save(); render(); }
   else if (a === 'demo') { openDemo = openDemo === v ? null : v; render(); }
+  else if (a === 'more') { openMore = openMore === v ? null : v; render(); }
   else if (a === 'plates') { openPlates = openPlates === v ? null : v; render(); }
   else if (a === 'swapOpen') { openSwap = openSwap === v ? null : v; swapPick = null; if (openDemo && /^[SG]|/.test(openDemo)) openDemo = null; render(); }
   else if (a === 'swapLift') {
@@ -594,14 +611,15 @@ document.addEventListener('change', ev => {
   if (el.id === 'file') { const file = el.files && el.files[0]; if (file) file.text().then(restore); el.value = ''; return; }
   if (el.id === 'swapSel') { swapPick = el.value; if (openDemo && openDemo.startsWith('S|')) openDemo = 'S|' + el.value; render(); return; }
   if (!f) return; const pd = PD(), ps = PS(), k = el.dataset.k!;
-  if (['sbsWt', 'sbsReps', 'novWt', 'novR', 'accWt', 'accR'].includes(f)) markDate(el);
+  if (['sbsWt', 'sbsReps', 'sbsSet', 'novWt', 'novR', 'accWt', 'accR'].includes(f)) markDate(el);
   if (f === 'week') { pd.week = +el.value; }
   else if (f === 'tWeek') { todaySel = { w: +el.value, d: (todaySel || L.nextSession(S)).d }; focusIdx = 0; openSwap = null; render(); return; }
   else if (f === 'tDay') { todaySel = { w: (todaySel || L.nextSession(S)).w, d: +el.value }; focusIdx = 0; openSwap = null; render(); return; }
-  else if (f === 'sbsWt' || f === 'sbsReps') {
+  else if (f === 'sbsWt' || f === 'sbsReps' || f === 'sbsSet') {
     const C = cyc(), n = num(el.value), [w, id] = k.split('|');
     if (!L.tmChain(S, id) && !isDeload(+w)) C.calib[id] = +w;                 // no TM yet: this becomes the calibration week
     if (f === 'sbsWt') { if (n == null) delete C.wt[k]; else { C.wt[k] = n; delete C.skip[k]; } }
+    else if (f === 'sbsSet') L.logSet(C, k, +el.dataset.i!, n);
     else { if (n == null) delete C.reps[k]; else { C.reps[k] = Math.round(n); delete C.skip[k]; } }
     if (C.calib[id] === +w && C.wt[k] == null && C.reps[k] == null) delete C.calib[id];
   }
@@ -636,6 +654,6 @@ document.addEventListener('change', ev => {
   else if (f === 'plates') { S.settings.plates = el.value; }
   else if (f === 'rest') { const n = num(el.value); if (n) S.settings.rest[k] = Math.round(n); }
   else return;
-  save(); render();
+  save(); setTimeout(render, 0);   // after the tap has moved the cursor, so it is not lost
 });
 window.addEventListener('resize', () => { if (!S) return; if (S.tab === 'progress') drawProgress(); if (S.tab === 'body') drawBody(); });

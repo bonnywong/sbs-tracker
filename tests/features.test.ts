@@ -199,3 +199,19 @@ describe('rest timer track', () => {
     expect(t.slice(44 + 90 * 8000).some(x => x > 200)).toBe(true);                 // beeps after it
   });
 });
+
+import { logSet, setsOf } from '../src/core/logic';
+describe('per-set reps', () => {
+  const run = () => ({ week: 1, reps: {}, fail: {}, skip: {}, wt: {}, acc: {}, loc: {}, swap: {}, calib: {}, startOv: {}, dates: {} }) as any;
+  it('the last set done is the one scored against the target', () => {
+    const C = run(); logSet(C, '1|squat', 0, 8); logSet(C, '1|squat', 1, 8); logSet(C, '1|squat', 2, 7);
+    expect(C.reps['1|squat']).toBe(7); expect(C.sets['1|squat']).toEqual([8, 8, 7, null]);      // stopped after 3: set 3 counts
+    logSet(C, '1|squat', 3, 11); expect(C.reps['1|squat']).toBe(11);                             // did the 4th after all
+    logSet(C, '1|squat', 3, null); expect(C.reps['1|squat']).toBe(7);
+  });
+  it('clearing every set removes the log, and old logs show as the last set', () => {
+    const C = run(); logSet(C, '1|squat', 0, 8); logSet(C, '1|squat', 0, null); expect(C.reps['1|squat']).toBeUndefined(); expect(C.sets['1|squat']).toBeUndefined();
+    C.reps['2|squat'] = 12; expect(setsOf(C, '2|squat')).toEqual([null, null, null, 12]);
+    logSet(C, '2|squat', 0, 8); expect(C.reps['2|squat']).toBe(12);
+  });
+});

@@ -148,3 +148,31 @@ button:disabled{opacity:.45;cursor:default}
 .topright{display:flex;align-items:center;gap:8px}
 #abbr{padding:3px 8px;font-size:12px}
 .alt .btns{flex-wrap:wrap;justify-content:flex-end}
+
+/* ---- streamlined lift cards ---- */
+.card{box-shadow:0 1px 3px rgba(0,0,0,.05)}
+h1::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--accent);margin-right:7px}
+.wt{color:var(--accent)}
+.sets{display:flex;gap:6px;margin-top:12px}
+.set{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.05em}
+.set input,.focus .set input{width:100%;padding:11px 2px;font-size:19px;font-weight:700;border-radius:12px;background:var(--soft);border:1.5px solid transparent}
+.set input::placeholder{font-weight:500;color:var(--ink3);opacity:.7}
+.set input:focus{outline:0;border-color:var(--accent);background:var(--card)}
+.set.wtbox input{background:transparent;border-color:var(--line)}
+.set.hit input{background:var(--goodBg);color:var(--good)}
+.set.miss input{background:var(--badBg);color:var(--bad)}
+.set.low input{background:var(--warnBg);color:var(--warn)}
+.prev{font-size:12.5px;color:var(--ink3);margin-top:8px}
+.prev b{color:var(--ink2)}
+.fb{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.tools .btn{border-radius:20px;background:var(--soft);border-color:transparent}
+.tools .btn.on{background:var(--goodBg)}
+.progress{height:4px;background:var(--soft);border-radius:2px;margin:8px 0 10px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent);border-radius:2px;transition:width .2s}
+.steps{position:relative;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:14px}
+.steps::-webkit-scrollbar{display:none}
+.steps button{flex-shrink:0;border-radius:20px;padding:5px 10px}
+.steps button.cur{background:var(--accent);color:var(--accentInk);border-color:var(--accent)}
+.focus .tools .btn.sm,.tools .btn.sm{padding:7px 10px;font-size:13.5px}
+.tools{gap:5px}

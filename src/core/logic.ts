@@ -11,6 +11,8 @@ export interface AccLog { r: (number | null)[]; wt?: number; skip?: boolean }
 export interface Run {
   week: number;
   reps: Record<string, number>; fail: Record<string, boolean>; skip: Record<string, boolean>; wt: Record<string, number>;
+  /** reps of every set, by "week|lift". `reps` stays the reps of the last set done, which is what the TM rule reads. */
+  sets?: Record<string, (number | null)[]>;
   acc: Record<string, AccLog>;
   loc: Record<string, Loc>;        // "w|d" -> location override for that session
   swap: Record<string, string>;    // "w|d|slot" -> variant, "w|d|A<i>" -> accessory, for that session
@@ -137,6 +139,20 @@ export function modeOf(S: State, id: string): CableMode { return S.modes[id] || 
 export function cableInfo(S: State, L: { cable?: { sides: number } }, total: number | null) {
   if (!L.cable || total == null) return null;
   const side = total / L.cable.sides; return { side, sides: L.cable.sides, over: side > (+S.settings.cableMax || 45) + 1e-9 };
+}
+
+/* ---------- per-set reps ---------- */
+/** Reps per set for display. Logs from before per-set tracking only know the last set. */
+export function setsOf(C: Run, k: string): (number | null)[] {
+  const s = C.sets && C.sets[k]; if (s) return Array.from({ length: SETS }, (_, n) => s[n] ?? null);
+  const r = C.reps[k]; return Array.from({ length: SETS }, (_, n) => n === SETS - 1 && r != null ? r : null);
+}
+/** Logs one set. The last set you actually did counts as the "last set" for the rep target, so stopping after 3 sets scores set 3. */
+export function logSet(C: Run, k: string, i: number, n: number | null) {
+  const s = setsOf(C, k); s[i] = n == null ? null : Math.max(0, Math.round(n));
+  const last = s.reduce((m: number | null, v) => v != null ? v : m, null);
+  C.sets = C.sets || {};
+  if (last == null) { delete C.sets[k]; delete C.reps[k]; } else { C.sets[k] = s; C.reps[k] = last; delete C.skip[k]; }
 }
 
 /* ---------- SBS training max ---------- */
@@ -325,7 +341,7 @@ export function trainingCsv(S: State) {
       csvIds('sbs', d).forEach(id => {
         const k = w + '|' + id; if (C.reps[k] == null && !C.fail[k] && !C.skip[k]) return;
         const ld = sbsLoad(S, id, w, ci);
-        rows.push(['sbs', ci + 1, w, d + 1, date, SBS_LIFTS[id].n, SBS_LIFTS[id].t, C.skip[k] ? '' : ld ? ld.used : null, SETS, C.reps[k] ?? '', C.skip[k] ? 'skipped' : C.fail[k] ? 'failed' : 'done']);
+        rows.push(['sbs', ci + 1, w, d + 1, date, SBS_LIFTS[id].n, SBS_LIFTS[id].t, C.skip[k] ? '' : ld ? ld.used : null, C.sets && C.sets[k] ? C.sets[k].filter(v => v != null).length : SETS, C.sets && C.sets[k] ? C.sets[k].filter(v => v != null).join(';') : C.reps[k] ?? '', C.skip[k] ? 'skipped' : C.fail[k] ? 'failed' : 'done']);
       });
       accRows('sbs', ci + 1, C.acc, w, d, date);
     }
